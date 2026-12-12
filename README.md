@@ -1,116 +1,68 @@
-# Economic Sentiment Analyzer
+# Le ton de la presse financière évolue-t-il avec la Bourse ?
 
----
+Avec *Economic Sentiment Analyzer*, j’ai voulu comparer le ton des titres de presse en anglais aux variations du S&P 500, un indice boursier américain.
 
-## Objectif
+**Sur les 18 séances étudiées, aucun lien net ne se dégage.** Le 20 novembre 2026, les titres sont plutôt négatifs et l’indice perd 3,70 %. Le 23 novembre, le ton est encore un peu plus négatif et l’indice gagne 4,73 %. Ce sont les deux plus fortes variations de la période.
 
-Ce projet cherche à répondre à une question simple :
-**Le ton des actualités financières a-t-il un lien mesurable avec les mouvements du marché ?**
+![Les 18 séances du 17 novembre au 11 décembre 2026. Les deux points orange correspondent à la plus forte hausse et à la plus forte baisse du S&P 500, toutes deux associées à des titres plutôt négatifs.](examples/2026-12-12/sp500.png)
 
-Le pipeline collecte automatiquement des articles financiers, évalue leur sentiment grâce à un modèle d'intelligence artificielle spécialisé en finance, puis mesure statistiquement la corrélation avec les données boursières réelles.
+## Que mesure le ton d’un titre ?
 
----
+Le programme recueille des titres via Google Actualités. FinBERT, un modèle spécialisé dans les textes financiers, classe chaque titre en anglais. Voici deux exemples du 9 décembre 2026, en traduction abrégée.
 
-## Purpose
-
-This project aims to answer a simple question:
-**Does the tone of financial news have a measurable link with market movements?**
-
-The pipeline automatically collects financial articles, evaluates their sentiment using an AI model specialized in finance, and then statistically measures the correlation with real stock market data.
-
----
-
-## How It Works
-
-The project runs in 5 sequential steps:
-
-### 1. Article Collection
-- Automatic retrieval of financial headlines via **Google News**
-- Targeted keywords: *stock market, economy, inflation, Fed, earnings...*
-- Configurable collection window (25 days by default)
-
-### 2. Sentiment Analysis
-- Each headline is evaluated by **FinBERT**, an NLP model pre-trained specifically on financial texts
-- Each article receives a score between **-1** (very negative) and **+1** (very positive)
-- Scores are then aggregated daily (mean, standard deviation, volume)
-
-### 3. Market Data
-- Historical price retrieval via **Yahoo Finance** (`yfinance` library)
-
-| Indicator | Ticker | Description |
+| Média | Titre | Ton attribué par FinBERT |
 |---|---|---|
-| S&P 500 | `^GSPC` | 500 largest US companies |
-| VIX | `^VIX` | Volatility index ("fear index") |
-| Treasury 10Y | `^TNX` | US 10-year government bond yield |
-| Dollar (DXY) | `DX-Y.NYB` | Dollar strength against other currencies |
-| Gold | `GC=F` | Safe haven asset in times of uncertainty |
+| CNBC | La Fed relève ses taux. Quelles conséquences pour vos emprunts et votre épargne ? | Neutre |
+| Reuters | Le S&P 500 clôture presque à l’équilibre après la hausse des taux de la Fed, qui en envisage d’autres | Négatif |
 
-- Calculation of daily returns (% change)
+Le premier titre s’intéresse aux ménages. Le second décrit déjà la clôture du marché. **Qui réagit à qui ?** Un mouvement de Bourse peut lui-même donner le ton de la couverture médiatique.
 
-### 4. Statistical Correlation
-- Merging sentiment and market data by date
-- **Pearson** and **Spearman** correlation calculations
-- Statistical significance testing (p-value < 0.05)
-- Lagged analysis (does today's sentiment predict tomorrow's market?)
+## Peut-on se limiter aux titres parus avant l’ouverture ?
 
-### 5. Visualization & Report
-- Chart generation: time series, scatter plots, correlation heatmaps
-- Text report summarizing key findings
+Pour [ce titre de Reuters](examples/2026-12-12/README.md#deux-titres-du-9-décembre), Google Actualités indique 5 h 56 à New York. Pourtant, le titre évoque la fin de la séance. Il est possible que l’article ait été mis à jour en conservant son heure de publication initiale.
 
----
+Pour savoir ce que les lecteurs pouvaient réellement lire avant l’ouverture, je conserverais chaque matin une copie des titres tels qu’ils apparaissent à cet instant. C’est la prochaine amélioration que je testerais.
 
-## Sample Results
+## Les données de l’expérience
 
-### Sentiment Timeline
-![Heatmap](results/sentiment_timeline.png)
+Du 17 novembre au 11 décembre 2026, le programme a retenu **415 titres** après filtrage et suppression des doublons. Parmi eux, 352 correspondent aux 18 jours de cotation du S&P 500. Chaque point du graphique associe le score moyen des titres d’une journée à la variation de l’indice depuis la clôture précédente.
 
+[Consulter les résultats et les limites de l’expérience](examples/2026-12-12/README.md) · [Lire le rapport](examples/2026-12-12/rapport.txt) · [Voir la première expérience de mars](results/README.md)
 
-### Sentiment & Market Time Series
-![Time Series](results/sentiment_vs_market.png)
+<details>
+<summary>Comment lire les chiffres ?</summary>
 
-### Correlation Heatmap
-![Heatmap](results/correlation_heatmap.png)
+Un titre neutre vaut zéro. Pour les autres, le signe indique le ton et la valeur absolue traduit la confiance du modèle dans ce classement. Un score de −0,80 ne mesure ni l’ampleur d’une baisse ni l’opinion des investisseurs.
 
+| Variation du S&P 500 comparée au score du jour | Observations | Corrélation de Pearson |
+|---|---:|---:|
+| Le même jour | 18 | −0,08 |
+| À la séance suivante | 17 | −0,41 |
 
+Une corrélation proche de zéro indique ici que les deux séries évoluent peu ensemble de façon linéaire. La seconde estimation repose sur 17 observations seulement. Aucune des deux comparaisons ne permet de conclure que la presse influence le marché ou qu’elle permet de le prévoir.
 
----
+</details>
 
-## Project Structure
+<details>
+<summary>Reproduire l’exemple ou lancer une nouvelle collecte</summary>
 
-```text
-economic-sentiment/
-│
-├── main.py                  # Entry point - runs the full pipeline
-├── requirements.txt         # Python dependencies
-│
-├── src/
-│   ├── scraper.py           # Article collection (Google News)
-│   ├── sentiment.py         # Sentiment analysis (FinBERT)
-│   ├── market.py            # Market data (Yahoo Finance)
-│   ├── correlator.py        # Statistical calculations
-│   └── visualizer.py        # Charts and report
-│
-├── data/                    # Generated data (CSV)
-├── results/                 # Charts and report output
-└── README.md
+Avec Python 3.11, ouvrir un terminal dans le dossier contenant [main.py](main.py). Sous Windows avec PowerShell, les commandes suivantes recréent les résultats à partir des classements et des cours fournis. Après installation, cet exemple fonctionne hors ligne.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-demo.txt
+.\.venv\Scripts\python.exe main.py --exemple
 ```
 
+Pour interroger Google Actualités et Yahoo Finance sur une nouvelle période, installer les dépendances complètes. FinBERT est téléchargé au premier lancement.
 
----
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
+```
 
-## Installation
+Chaque exécution crée son propre dossier dans `runs/`. Le fichier `rapport.txt` accompagne les graphiques et les tableaux. En cas d’interruption, consulter `ECHEC.txt`. Les fichiers d’une collecte en ligne incluent les titres retenus et les exclusions motivées.
 
-```bash
-# Create a virtual environment
-python -m venv venv
-source venv/bin/activate        # Linux/Mac
-venv\Scripts\activate           # Windows
+Sur macOS ou Linux, utiliser `python3` pour créer l’environnement et `.venv/bin/python` pour les commandes suivantes. Pour lancer les tests après installation complète, exécuter `python -m unittest discover -s tests` avec le Python de cet environnement.
 
-# Install dependencies
-pip install -r requirements.txt
-
-
-
-#usage
-
-python main.py
+</details>

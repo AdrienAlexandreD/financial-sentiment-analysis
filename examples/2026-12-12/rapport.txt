@@ -1,0 +1,36 @@
+TON DES TITRES ET VARIATIONS DES MARCHÉS
+
+Score moyen des titres et variation du S&P 500
+Même séance · 18 paires · corrélation de Pearson -0,078.
+Séance suivante · 17 paires · corrélation de Pearson -0,406.
+Un coefficient positif indique une tendance à évoluer dans le même sens.
+Une association ne démontre ni causalité ni capacité de prévision.
+Un titre peut commenter un mouvement déjà observé.
+
+Titres classés
+415 titres sur 25 jours du 17/11/2026 au 11/12/2026 · moyenne des scores journaliers -0,1544
+
+Séances avec un score et une variation disponibles le même jour
+  S&P 500 · 352 titres sur 18 séances du 17/11/2026 au 11/12/2026 · moyenne des scores journaliers -0,1411
+  Volatilité (VIX) · 363 titres sur 19 séances du 17/11/2026 au 11/12/2026 · moyenne des scores journaliers -0,1474
+  Taux à 10 ans · 352 titres sur 18 séances du 17/11/2026 au 11/12/2026 · moyenne des scores journaliers -0,1411
+  Dollar (DXY) · 352 titres sur 18 séances du 17/11/2026 au 11/12/2026 · moyenne des scores journaliers -0,1411
+  Or · 352 titres sur 18 séances du 17/11/2026 au 11/12/2026 · moyenne des scores journaliers -0,1411
+
+Comparaisons exploratoires
+Pearson mesure le lien linéaire et Spearman compare les rangs.
+Les valeurs p de Spearman sont approximatives et fragiles sur de petits
+échantillons. Les séances successives peuvent aussi être dépendantes.
+La correction de Bonferroni tient compte du nombre de tests prévus
+dans chaque groupe. On retient les valeurs p ajustées inférieures à 5 %.
+
+Même jour, Pearson · 15 tests calculables sur 15 prévus, 0 sous le seuil de 5 % après correction.
+Même jour, Spearman · 15 tests calculables sur 15 prévus, 0 sous le seuil de 5 % après correction.
+Séances suivantes, Pearson · 25 tests calculables sur 25 prévus, 0 sous le seuil de 5 % après correction.
+Les tableaux correlations.csv et decalages.csv détaillent ces calculs.
+
+Détails de l’analyse
+Exemple du 2026-12-12, à partir des classements et cours archivés.
+Avant l’ouverture à New York · 18 séances dans avant_ouverture.csv.
+Titres horodatés entre minuit et 9 h 29 inclus, puis variation entre ouverture
+et clôture. L’heure du flux peut différer de la première diffusion.

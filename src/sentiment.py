@@ -1,99 +1,104 @@
-"""
-Module d'analyse de sentiment des headlines avec FinBERT
-"""
+"""Classement des titres par FinBERT et moyennes par jour de publication."""
+
 import os
+from math import isfinite
+from pathlib import Path
+
 import pandas as pd
-from datetime import datetime
-from transformers import AutoTokenizer, AutoModelForSequenceClassification, pipeline
+
+
+MODEL = "ProsusAI/finbert"
+REVISION = "4556d13015211d73dccd3fdd39d39232506f3e43"
+SIGNS = {"positive": 1, "negative": -1, "neutral": 0}
+SCORE_FIELDS = ["label", "confidence", "numeric_score", "error"]
+
+
+def _failure(reason):
+    # Un classement indisponible ne doit jamais compter comme un avis neutre.
+    return {"label": None, "confidence": None, "numeric_score": None, "error": reason}
+
+
+def _score(result):
+    label = result["label"]
+    confidence = float(result["score"])
+    if label not in SIGNS or not isfinite(confidence) or not 0 <= confidence <= 1:
+        raise ValueError("Classement FinBERT invalide")
+    return {
+        "label": label,
+        "confidence": confidence,
+        "numeric_score": SIGNS[label] * confidence,
+        "error": "",
+    }
 
 
 class SentimentAnalyzer:
-    def __init__(self, model_name="ProsusAI/finbert"):
-        """Charge le modele FinBERT specialise finance"""
-        print("Chargement du modele FinBERT...")
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.model = AutoModelForSequenceClassification.from_pretrained(model_name)
-        self.nlp = pipeline("sentiment-analysis", model=self.model, tokenizer=self.tokenizer)
-        print("Modele charge.")
+    def __init__(self, *, classifier=None):
+        # La lecture de l’exemple et les tests n’ont pas besoin de PyTorch.
+        if classifier is not None:
+            self.nlp = classifier
+            return
+
+        # La révision publiée contient les poids PyTorch. Éviter la demande
+        # automatique de conversion à un service externe de Hugging Face.
+        os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "1")
+        from transformers import pipeline
+
+        self.nlp = pipeline("sentiment-analysis", model=MODEL, revision=REVISION)
 
     def analyze_headline(self, headline):
-        """Analyse le sentiment d'une seule headline"""
-        if not headline or not isinstance(headline, str):
-            return {'label': 'neutral', 'confidence': 0.0, 'numeric_score': 0.0}
-
-        headline = headline[:512]
-
+        if not isinstance(headline, str) or not headline.strip():
+            return _failure("Titre vide")
         try:
-            result = self.nlp(headline)[0]
-            label = result['label']
-            confidence = result['score']
-
-            if label == 'positive':
-                numeric_score = confidence
-            elif label == 'negative':
-                numeric_score = -confidence
-            else:
-                numeric_score = 0.0
-
-            return {
-                'label': label,
-                'confidence': confidence,
-                'numeric_score': numeric_score
-            }
-        except Exception as e:
-            print(f"[WARN] Erreur analyse: {e}")
-            return {'label': 'neutral', 'confidence': 0.0, 'numeric_score': 0.0}
+            return _score(self.nlp(headline, truncation=True, max_length=512)[0])
+        except Exception as exc:
+            return _failure(f"Classement impossible ({type(exc).__name__})")
 
     def analyze_dataframe(self, df):
-        """Analyse toutes les headlines d'un DataFrame"""
-        print(f"Analyse de {len(df)} headlines...")
+        """Classe par lots, puis réessaie un par un si un lot échoue."""
+        rows = []
+        batch_size = 16
+        for start in range(0, len(df), batch_size):
+            batch = df["title"].iloc[start:start + batch_size].tolist()
+            try:
+                if not all(isinstance(t, str) and t.strip() for t in batch):
+                    raise ValueError("Titre vide")
+                predictions = self.nlp(batch, batch_size=batch_size, truncation=True, max_length=512)
+                if len(predictions) != len(batch):
+                    raise ValueError("Résultats incomplets")
+                scores = [_score(item) for item in predictions]
+            except Exception:
+                scores = [self.analyze_headline(title) for title in batch]
+            rows.extend(scores)
 
-        results = []
-        for i, row in df.iterrows():
-            result = self.analyze_headline(row['title'])
-            results.append(result)
+        scores = pd.DataFrame(rows, columns=SCORE_FIELDS)
+        return pd.concat([df.reset_index(drop=True), scores], axis=1)
 
-            if (i + 1) % 50 == 0:
-                print(f"  {i + 1}/{len(df)} analysees...")
+    @staticmethod
+    def get_daily_sentiment(df):
+        """Les jours sans classement valide sont absents plutôt que ramenés à zéro."""
+        valid = df.loc[df["label"].isin(SIGNS) & df["numeric_score"].notna()].copy()
+        daily = valid.groupby("date").agg(
+            mean_score=("numeric_score", "mean"),
+            median_score=("numeric_score", "median"),
+            num_articles=("numeric_score", "count"),
+            positive_pct=("label", lambda x: (x == "positive").mean()),
+            negative_pct=("label", lambda x: (x == "negative").mean()),
+            neutral_pct=("label", lambda x: (x == "neutral").mean()),
+        )
+        if "published_at" in valid:
+            stamps = pd.to_datetime(valid["published_at"], utc=True, errors="coerce")
+            local = stamps.dt.tz_convert("America/New_York")
+            early = valid[local.dt.hour * 60 + local.dt.minute < 9 * 60 + 30]
+            morning = early.groupby("date")["numeric_score"].agg(
+                morning_score="mean", morning_count="count"
+            )
+            daily = daily.join(morning)
+            daily["morning_count"] = daily["morning_count"].fillna(0).astype(int)
+        return daily.reset_index()
 
-        results_df = pd.DataFrame(results)
-        df_analyzed = pd.concat([df.reset_index(drop=True), results_df], axis=1)
-
-        print("Analyse terminee.")
-        self._print_summary(df_analyzed)
-
-        return df_analyzed
-
-    def get_daily_sentiment(self, df):
-        """Calcule le sentiment moyen par jour"""
-        daily = df.groupby('date').agg(
-            mean_score=('numeric_score', 'mean'),
-            median_score=('numeric_score', 'median'),
-            num_articles=('numeric_score', 'count'),
-            positive_pct=('label', lambda x: (x == 'positive').mean()),
-            negative_pct=('label', lambda x: (x == 'negative').mean()),
-            neutral_pct=('label', lambda x: (x == 'neutral').mean())
-        ).reset_index()
-
-        return daily
-
-    def _print_summary(self, df):
-        """Affiche un resume de l'analyse"""
-        print(f"\n{'='*50}")
-        print("RESUME SENTIMENT")
-        print(f"{'='*50}")
-        print(f"Positif:  {(df['label'] == 'positive').sum()} ({(df['label'] == 'positive').mean()*100:.1f}%)")
-        print(f"Negatif:  {(df['label'] == 'negative').sum()} ({(df['label'] == 'negative').mean()*100:.1f}%)")
-        print(f"Neutre:   {(df['label'] == 'neutral').sum()} ({(df['label'] == 'neutral').mean()*100:.1f}%)")
-        print(f"Score moyen: {df['numeric_score'].mean():.4f}")
-        print(f"{'='*50}")
-
-    def save_results(self, df, filename=None):
-        """Sauvegarde les resultats"""
-        if filename is None:
-            filename = f"data/sentiment_scores/sentiment_{datetime.now().strftime('%Y%m%d')}.csv"
-
-        os.makedirs(os.path.dirname(filename), exist_ok=True)
-        df.to_csv(filename, index=False)
-        print(f"[SAVE] Sauvegarde: {filename}")
+    @staticmethod
+    def save_results(df, filename):
+        filename = Path(filename)
+        filename.parent.mkdir(parents=True, exist_ok=True)
+        df.to_csv(filename, index=False, mode="x")
         return filename

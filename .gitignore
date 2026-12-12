@@ -4,4 +4,8 @@ __pycache__/
 data/raw/
 data/visualizations/
 venv/
+.venv/
+runs/
+.pytest_cache/
+.ruff_cache/
 .vscode/
